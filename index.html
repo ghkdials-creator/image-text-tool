@@ -726,6 +726,14 @@ function textAttr(b){
   if(o[32])a.raw=dv(o[32]).getUint32(0,true);
   if(o[31])a.fonts.push(utf8.decode(o[31]).trim());
   if(o[57]&&o[57].length>4){const v=dv(o[57]);let p=2;for(let k=0;k<6&&p+2<=o[57].length;k++){const l=v.getUint16(p,true);p+=2;if(!l||p+l>o[57].length)break;const sname=utf8.decode(o[57].subarray(p,p+l)).trim();p+=l;if(sname&&!a.fonts.includes(sname))a.fonts.push(sname)}}
+  const W={thin:100,hairline:100,extralight:200,ultralight:200,light:300,regular:400,book:400,normal:400,medium:500,semibold:600,demibold:600,bold:700,extrabold:800,ultrabold:800,heavy:900,black:900};
+  const all=a.fonts.join(' ');let wt=0;const num=all.match(/(?:^|[\s-])([1-9])\s*(?=[A-Za-z]|$)/);
+  if(num)wt=+num[1]*100;else{const k=all.replace(/[\s_-]/g,'').toLowerCase();for(const key of Object.keys(W).sort((x,y)=>y.length-x.length))if(k.includes(key)){wt=W[key];break}}
+  a.weight=wt||0;
+  const base=[];a.fonts.forEach(f=>{
+    const b1=f.replace(/[\s_-]*([1-9][\s_-]*)?(Thin|Hairline|ExtraLight|UltraLight|Light|Regular|Book|Normal|Medium|SemiBold|DemiBold|ExtraBold|UltraBold|Bold|Heavy|Black|[1-9])$/i,'').trim();
+    [b1,b1.replace(/-/g,' '),b1.replace(/([a-z])([A-Z])/g,'$1 $2')].forEach(x=>{if(x&&x!==f&&!base.includes(x)&&!a.fonts.includes(x))base.push(x)})});
+  a.label=a.fonts[0]||'';a.fonts=base.concat(a.fonts);
   return a;
 }
 function parseText(r){
@@ -733,7 +741,7 @@ function parseText(r){
   const texts=[str(r.TextLayerString)].concat(lpArr(r.TextLayerStringArray).map(b=>utf8.decode(b)));
   const attrs=[r.TextLayerAttributes].concat(lpArr(r.TextLayerAttributesArray));
   const ox=r.LayerOffsetX||0,oy=r.LayerOffsetY||0;
-  const blocks=texts.map((t,i)=>{const a=textAttr(attrs[i]);if(!a.bbox)return null;a.bbox=[a.bbox[0]+ox,a.bbox[1]+oy,a.bbox[2]+ox,a.bbox[3]+oy];return{text:t.replace(/\r\n?/g,'\n'),orig:t.replace(/\r\n?/g,'\n'),bbox:a.bbox,color:a.color,size:0,fonts:a.fonts}}).filter(Boolean);
+  const blocks=texts.map((t,i)=>{const a=textAttr(attrs[i]);if(!a.bbox)return null;a.bbox=[a.bbox[0]+ox,a.bbox[1]+oy,a.bbox[2]+ox,a.bbox[3]+oy];return{text:t.replace(/\r\n?/g,'\n'),orig:t.replace(/\r\n?/g,'\n'),bbox:a.bbox,color:a.color,size:0,fonts:a.fonts,weight:a.weight,label:a.label}}).filter(Boolean);
   if(!blocks.length)return null;
   return{blocks,edited:false,font:'orig',align:'center',bold:/bold|heavy|black|굵/i.test(blocks[0].fonts.join(' ')),sw:0,sc:'#ffffff'};
 }
@@ -1009,8 +1017,8 @@ let lTextFor=null;
 $('lFont').innerHTML='<option value="orig">원본 글꼴</option>'+FONTS.map(f=>`<option value="${f[0]}">${f[1]}</option>`).join('');
 const isSerif=b=>/mincho|明朝|명조|myeongjo|serif|batang|바탕|song|宋/i.test(b.fonts.join(' '));
 function tlFam(n,b){if(n.tl.font!=='orig')return `"${n.tl.font}", sans-serif`;const f=b.fonts.map(x=>`"${x.replace(/["\\]/g,'')}"`);return f.concat(isSerif(b)?['"Noto Serif KR"','serif']:['"Noto Sans KR"','sans-serif']).join(', ')}
-const tlFont=(n,b,s)=>`${n.tl.bold?700:400} ${s}px ${tlFam(n,b)}`;
-function fontInstalled(name){const t='가나다abcXYZ123',m=f=>{lctx.font=f;return lctx.measureText(t).width};return['monospace','serif'].every(fb=>m(`40px "${name.replace(/["\\]/g,'')}", ${fb}`)!==m(`40px ${fb}`))}
+const tlFont=(n,b,s)=>`${n.tl.font==='orig'&&b.weight?(n.tl.bold?Math.max(b.weight,700):b.weight):n.tl.bold?700:400} ${s}px ${tlFam(n,b)}`;
+const fiCache={};function fontInstalled(name){if(name in fiCache)return fiCache[name];const t='가나다abcXYZ123',m=f=>{lctx.font=f;return lctx.measureText(t).width};return fiCache[name]=['monospace','serif'].every(fb=>m(`40px "${name.replace(/["\\]/g,'')}", ${fb}`)!==m(`40px ${fb}`))}
 function fitBlock(n,b){const lines=b.orig.split('\n');lctx.save();lctx.font=tlFont(n,b,100);const w=Math.max(1,...lines.map(x=>lctx.measureText(x).width));lctx.restore();
   const[l,t,r,bt]=b.bbox;b.size=Math.max(4,Math.round(Math.min((r-l)/w*100,(bt-t)/lines.length)*2)/2)}
 function ensureEdit(n){if(n.tl.edited)return;n.tl.edited=true;n.tl.blocks.forEach(b=>{if(!b.size)fitBlock(n,b)})}
@@ -1030,7 +1038,7 @@ function tlRect(n){
   return R;
 }
 function fontNote(n){
-  const b=n.tl.blocks[0],nm=b.fonts[0]||'';let msg='';
+  const b=n.tl.blocks[0],nm=b.label||b.fonts[0]||'';let msg='';
   if(n.tl.font==='orig'&&nm)msg=b.fonts.some(fontInstalled)?`원본 글꼴(${nm})로 그립니다.`:`원본 글꼴(${nm})이 이 기기에 없어 비슷한 글꼴로 그립니다. 다른 글꼴을 골라도 돼요.`;
   $('lFontNote').textContent=msg;$('lFontNote').hidden=!msg;
 }
