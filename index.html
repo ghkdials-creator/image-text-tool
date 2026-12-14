@@ -59,7 +59,13 @@ kbd{font:12px/1 inherit;padding:3px 6px;border:1px solid var(--line);border-radi
 
 <style>
 main{display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:calc(100vh - 65px)}
-.stage{position:relative;background:var(--stage);background-image:conic-gradient(var(--chk) 25%,transparent 0 50%,var(--chk) 0 75%,transparent 0);background-size:24px 24px;display:grid;place-items:center;padding:clamp(14px,3vw,36px);overflow:hidden}
+.stage{position:relative;background:var(--stage);background-image:conic-gradient(var(--chk) 25%,transparent 0 50%,var(--chk) 0 75%,transparent 0);background-size:24px 24px;overflow:hidden;min-height:calc(100vh - 65px)}
+.scroller{position:absolute;inset:0;overflow:auto;display:flex;padding:clamp(14px,3vw,36px)}
+.scroller>*{margin:auto;flex:none}
+.scroller.pan,.scroller.pan *{cursor:grab!important}.scroller.panning,.scroller.panning *{cursor:grabbing!important}
+.zoom{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px;box-shadow:0 4px 16px rgba(0,0,0,.12);z-index:2}
+.zoom button{min-width:36px;height:34px;border:0;background:none;border-radius:8px;font-size:15px;padding:0 8px;font-variant-numeric:tabular-nums}
+.zoom button:hover{background:var(--card)}#zPct{min-width:58px}
 .stage.drag{outline:3px dashed var(--acc);outline-offset:-10px}
 #cv{display:none;max-width:100%;max-height:calc(100vh - 140px);box-shadow:0 1px 2px rgba(0,0,0,.15),0 10px 40px rgba(0,0,0,.18);touch-action:none;background:#fff}
 .has #cv{display:block}.has .empty{display:none}
@@ -80,6 +86,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:calc(100v
 </style>
 <main id="app">
 <section class="stage" id="stage">
+ <div class="scroller" id="scroller">
   <div class="empty">
     <svg viewBox="0 0 260 170" aria-hidden="true">
       <rect x="10" y="12" width="240" height="150" rx="12" fill="#cfd8e3"/>
@@ -109,6 +116,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:calc(100v
     <button class="btn pri" id="lOpen2">.clip 파일 선택</button>
     <div class="prog" id="lProg" hidden><i></i></div>
   </div>
+</div>
+  <div class="zoom" id="zoomBar" hidden><button id="zOut" aria-label="축소" title="축소 (-)">−</button><button id="zPct" title="실제 크기로 (1)">100%</button><button id="zIn" aria-label="확대" title="확대 (+)">+</button><button id="zFit" title="화면에 맞춤 (0)">맞춤</button></div>
   <div class="hint" id="hint"></div>
 </section>
 
@@ -144,7 +153,7 @@ input[type=color]{width:40px;height:36px;padding:2px;border:1px solid var(--line
 .ratios button[aria-pressed=true]{border-color:var(--acc);background:var(--acc2);color:var(--acc);font-weight:600}
 .big{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .btn.full{width:100%;justify-content:center}
-@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}aside{border-inline-start:0;border-top:1px solid var(--line);max-height:none}#cv{max-height:62vh}}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}aside{border-inline-start:0;border-top:1px solid var(--line);max-height:none}#cv,#card,#lcv{max-height:62vh}.stage{min-height:70vh}}
 </style>
 <style>
 .ltree{list-style:none;margin:0;padding:4px;display:grid;gap:2px;border:1px solid var(--line);border-radius:10px;background:var(--card);max-height:46vh;overflow:auto}
@@ -419,6 +428,7 @@ function setMode(m){
   if(m==='crop'&&img){crop={x:0,y:0,w:cv.width,h:cv.height};fitRatio()}
   if(document.activeElement===$('txt'))$('txt').blur();
   cv.style.cursor='';ui();render();if(m==='card')kRender();
+  zoom=null;applyZoom();
 }
 $('tText').onclick=()=>setMode('text');$('tCrop').onclick=()=>setMode('crop');$('tCard').onclick=()=>setMode('card');$('tClip').onclick=()=>setMode('clip');
 
@@ -569,7 +579,7 @@ function loadFile(f){
     n.getContext('2d').drawImage(im,0,0,n.width,n.height);URL.revokeObjectURL(u);
     setBase(n);img=im;style.size=Math.max(16,Math.round(Math.min(cv.width,cv.height)*.09));
     layers=[];sel=null;hist=[];hi=-1;commit();
-    $('app').classList.add('has');render();flash(mode==='crop'?'이미지 위에서 끌어 자를 영역을 고르세요':'이미지를 클릭해 글씨를 추가하세요');
+    $('app').classList.add('has');zoom=null;applyZoom();render();flash(mode==='crop'?'이미지 위에서 끌어 자를 영역을 고르세요':'이미지를 클릭해 글씨를 추가하세요');
   };
   im.onerror=()=>flash('이미지를 읽지 못했어요');im.src=u;
 }
@@ -678,7 +688,47 @@ $('copy').onclick=async()=>{
 };
 $('mclose').onclick=()=>$('modal').classList.remove('on');
 $('modal').addEventListener('click',e=>{if(e.target.id==='modal')$('modal').classList.remove('on')});
-new ResizeObserver(()=>render()).observe(st);
+new ResizeObserver(()=>{render();if(typeof updZ==='function')updZ()}).observe(st);
+/* 미리보기 확대 */
+let zoom=null,spaceDown=false,panSt=null;
+const sc=$('scroller');
+function zCanvas(){if(mode==='card')return $('card');if(mode==='clip')return LC?$('lcv'):null;return img?$('cv'):null}
+function applyZoom(){
+  const c=zCanvas();
+  ['cv','card','lcv'].forEach(id=>{const el=$(id);if(el!==c||zoom==null){el.style.width='';el.style.height='';el.style.maxWidth='';el.style.maxHeight=''}});
+  if(c&&zoom!=null){c.style.width=Math.round(c.width*zoom)+'px';c.style.height='auto';c.style.maxWidth='none';c.style.maxHeight='none'}
+  updZ();
+}
+function curScale(){const c=zCanvas();if(!c||!c.width)return 1;return c.getBoundingClientRect().width/c.width||1}
+function updZ(){const c=zCanvas();$('zoomBar').hidden=!c;if(c)$('zPct').textContent=Math.round(curScale()*100)+'%'}
+function setZoom(z,cx,cy){
+  const c=zCanvas();if(!c)return;const r0=c.getBoundingClientRect(),sr=sc.getBoundingClientRect();
+  const ax=cx??sr.left+sc.clientWidth/2,ay=cy??sr.top+sc.clientHeight/2;
+  const px=(ax-r0.left)/r0.width,py=(ay-r0.top)/r0.height;
+  zoom=z==null?null:Math.min(8,Math.max(.05,z));applyZoom();
+  const r=c.getBoundingClientRect();sc.scrollLeft+=r.left+px*r.width-ax;sc.scrollTop+=r.top+py*r.height-ay;
+  render();if(mode==='clip')lRender();updZ();
+}
+$('zIn').onclick=()=>setZoom(curScale()*1.25);$('zOut').onclick=()=>setZoom(curScale()*.8);
+$('zPct').onclick=()=>setZoom(1);$('zFit').onclick=()=>setZoom(null);
+sc.addEventListener('wheel',e=>{if(!(e.ctrlKey||e.metaKey)||!zCanvas())return;e.preventDefault();setZoom(curScale()*(e.deltaY<0?1.15:1/1.15),e.clientX,e.clientY)},{passive:false});
+sc.addEventListener('pointerdown',e=>{
+  if(!(spaceDown||e.button===1))return;e.preventDefault();e.stopPropagation();
+  panSt={x:e.clientX,y:e.clientY,l:sc.scrollLeft,t:sc.scrollTop,id:e.pointerId};sc.setPointerCapture(e.pointerId);sc.classList.add('panning');
+},true);
+sc.addEventListener('pointermove',e=>{if(!panSt)return;e.stopPropagation();sc.scrollLeft=panSt.l-(e.clientX-panSt.x);sc.scrollTop=panSt.t-(e.clientY-panSt.y)},true);
+const panEnd=e=>{if(!panSt)return;e.stopPropagation();panSt=null;sc.classList.remove('panning')};
+sc.addEventListener('pointerup',panEnd,true);sc.addEventListener('pointercancel',panEnd,true);
+document.addEventListener('keydown',e=>{
+  const tg=document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);if(tg||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.code==='Space'&&zCanvas()){if(!spaceDown){spaceDown=true;sc.classList.add('pan')}e.preventDefault();return}
+  if(!zCanvas())return;
+  if(e.key==='+'||e.key==='='){e.preventDefault();setZoom(curScale()*1.25)}
+  else if(e.key==='-'||e.key==='_'){e.preventDefault();setZoom(curScale()*.8)}
+  else if(e.key==='0'){e.preventDefault();setZoom(null)}
+  else if(e.key==='1'){e.preventDefault();setZoom(1)}
+},true);
+document.addEventListener('keyup',e=>{if(e.code==='Space'){spaceDown=false;sc.classList.remove('pan')}});
 if(window.claude&&claude.use)claude.use('downloads').then(d=>{dl=d}).catch(()=>{});
 /* Clip Studio Paint (.clip) 읽기 전용 파서: 내장 SQLite + 256px 타일 레이어 */
 function readSqlite(buf){
@@ -1034,7 +1084,7 @@ async function loadClip(f){
     if(doc.W*doc.H>40e6)throw new Error('캔버스가 너무 커서 브라우저에서 열 수 없어요.');
     const openTop=(list,d)=>list.forEach(n=>{if(n.folder){n.open=d<1;openTop(n.children,d+1)}});openTop(doc.root.children,0);
     LC=doc;lsel=null;lHist=[];lHi=-1;lCommit();
-    $('stage').classList.add('lhas');
+    $('stage').classList.add('lhas');zoom=null;setTimeout(applyZoom,0);
     $('lInfo').textContent=`${f.name.replace(/\.clip$/i,'')} · ${doc.W} × ${doc.H}px · 레이어 ${doc.count}개. 레이어를 고르고 「이미지 추가」를 누르면 그 위에 들어갑니다.`;
     lUI();lRender();
   }catch(err){$('lInfo').textContent='열지 못했어요: '+(err&&err.message||err)+' (Clip Studio 1.x 이후 버전의 .clip 파일만 읽을 수 있어요)'}
