@@ -183,6 +183,8 @@ input[type=color]{width:40px;height:36px;padding:2px;border:1px solid var(--line
         <div id="lBlocks" class="sec"></div>
         <select id="lFont" aria-label="글꼴"></select>
         <p class="note" id="lFontNote"></p>
+        <div class="row"><label for="lLs">자간</label><input type="range" id="lLs" min="-20" max="100"><input type="number" class="num" id="lLsN" min="-50" max="300" aria-label="자간(%)"></div>
+        <div class="row"><label for="lLh">행간</label><input type="range" id="lLh" min="80" max="300"><input type="number" class="num" id="lLhN" min="50" max="500" aria-label="행간(%)"></div>
         <div class="seg" id="lAlign"><button data-v="left">왼쪽</button><button data-v="center">가운데</button><button data-v="right">오른쪽</button></div>
         <label class="chk"><input type="checkbox" id="lBold">굵게</label>
         <div class="row"><label for="lSw">외곽선</label><input type="color" id="lSc" aria-label="외곽선 색"><input type="range" id="lSw" min="0" max="30"></div>
@@ -240,6 +242,8 @@ input[type=color]{width:40px;height:36px;padding:2px;border:1px solid var(--line
     <div class="sec" style="margin-top:12px"><b>글꼴</b>
       <select id="font"></select>
       <div class="row"><label for="size">크기</label><input type="range" id="size" min="8" max="400"><input type="number" id="sizeN" class="num" min="4" max="2000"></div>
+      <div class="row"><label for="tLs">자간</label><input type="range" id="tLs" min="-20" max="100"><input type="number" id="tLsN" class="num" min="-50" max="300" aria-label="자간(%)"></div>
+      <div class="row"><label for="tLh">행간</label><input type="range" id="tLh" min="80" max="300"><input type="number" id="tLhN" class="num" min="50" max="500" aria-label="행간(%)"></div>
       <div class="row">
         <div class="seg" style="flex:1"><button id="bold" aria-pressed="false"><b>굵게</b></button><button id="ital" aria-pressed="false"><i>기울임</i></button></div>
         <div class="seg" style="flex:1" id="align"><button data-a="left" aria-label="왼쪽 정렬">왼쪽</button><button data-a="center" aria-label="가운데 정렬">가운데</button><button data-a="right" aria-label="오른쪽 정렬">오른쪽</button></div>
@@ -288,7 +292,7 @@ const cv=$('cv'),ctx=cv.getContext('2d');
 let base=document.createElement('canvas'),mode='text',crop=null,cr=0;
 const RATIOS=[["자유",0],["원본",-1],["1:1",1],["4:3",4/3],["3:4",3/4],["16:9",16/9],["9:16",9/16]];
 let img=null,layers=[],sel=null,hist=[],hi=-1,drag=null,nid=1,dl=null;
-let style={font:"Black Han Sans",size:0,color:"#ffffff",bold:false,ital:false,align:"center",sc:"#141417",sw:12,bg:false,bgc:"#141417",bga:70,sh:false};
+let style={font:"Black Han Sans",size:0,color:"#ffffff",bold:false,ital:false,align:"center",sc:"#141417",sw:12,bg:false,bgc:"#141417",bga:70,sh:false,ls:0,lh:125};
 try{Object.assign(style,JSON.parse(localStorage.getItem('txtimg-style')||'{}'))}catch(e){}
 const keep=()=>{try{const {size,...s}=style;localStorage.setItem('txtimg-style',JSON.stringify(s))}catch(e){}};
 
@@ -300,10 +304,12 @@ const weight=L=>{const f=FONTS.find(f=>f[0]===L.font)||FONTS[0];return L.bold?f[
 const fstr=L=>`${L.ital?'italic ':''}${weight(L)} ${L.size}px "${L.font}", sans-serif`;
 function hex2rgba(h,a){const n=parseInt(h.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${a})`}
 
+const lsPx=L=>L.size*(L.ls||0)/100;
+const lsDx=(align,sp)=>align==='center'?sp/2:align==='right'?sp:0;
 function box(L){
-  ctx.font=fstr(L);
-  const lines=(L.text||' ').split('\n'),lh=L.size*1.25;
-  const tw=Math.max(...lines.map(s=>ctx.measureText(s||' ').width));
+  ctx.font=fstr(L);ctx.letterSpacing=lsPx(L)+'px';
+  const lines=(L.text||' ').split('\n'),lh=L.size*(L.lh||125)/100;
+  const tw=Math.max(...lines.map(s=>ctx.measureText(s||' ').width));ctx.letterSpacing='0px';
   const pad=L.bg?L.size*.3:L.size*.08,h=lines.length*lh;
   const left=L.align==='left'?L.x:L.align==='center'?L.x-tw/2:L.x-tw;
   return {x:left-pad,y:L.y-pad,w:tw+pad*2,h:h+pad*2,lines,lh};
@@ -312,11 +318,12 @@ function drawLayer(c,L){
   const b=box(L);c.save();c.font=fstr(L);
   if(L.bg){c.fillStyle=hex2rgba(L.bgc,L.bga/100);c.beginPath();c.roundRect(b.x,b.y,b.w,b.h,L.size*.18);c.fill()}
   c.textAlign=L.align;c.textBaseline='middle';c.lineJoin='round';c.miterLimit=2;
+  const sp=lsPx(L),X=L.x+lsDx(L.align,sp);c.letterSpacing=sp+'px';
   b.lines.forEach((s,i)=>{
     const y=L.y+b.lh*(i+.5);
-    if(L.sh){c.save();c.shadowColor='rgba(0,0,0,.55)';c.shadowBlur=L.size*.25;c.shadowOffsetY=L.size*.06;c.fillStyle=L.color;c.fillText(s,L.x,y);c.restore()}
-    if(L.sw>0){c.strokeStyle=L.sc;c.lineWidth=L.size*L.sw/100*2;c.strokeText(s,L.x,y)}
-    c.fillStyle=L.color;c.fillText(s,L.x,y);
+    if(L.sh){c.save();c.shadowColor='rgba(0,0,0,.55)';c.shadowBlur=L.size*.25;c.shadowOffsetY=L.size*.06;c.fillStyle=L.color;c.fillText(s,X,y);c.restore()}
+    if(L.sw>0){c.strokeStyle=L.sc;c.lineWidth=L.size*L.sw/100*2;c.strokeText(s,X,y)}
+    c.fillStyle=L.color;c.fillText(s,X,y);
   });
   c.restore();return b;
 }
@@ -534,6 +541,7 @@ function ui(){
   $('props').classList.toggle('off',!L);
   const s=L||style;
   if(document.activeElement!==$('txt'))$('txt').value=L?L.text:'';
+  $('tLs').value=s.ls||0;$('tLh').value=s.lh||125;if(document.activeElement!==$('tLsN'))$('tLsN').value=s.ls||0;if(document.activeElement!==$('tLhN'))$('tLhN').value=s.lh||125;
   $('font').value=s.font;$('size').value=Math.min(400,Math.round(s.size||60));$('sizeN').value=Math.round(s.size||60);
   $('bold').setAttribute('aria-pressed',s.bold);$('ital').setAttribute('aria-pressed',s.ital);
   document.querySelectorAll('#align button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.a===s.align));
@@ -595,6 +603,10 @@ $('txt').addEventListener('input',e=>{const L=cur();if(L){L.text=e.target.value;
 $('font').addEventListener('change',e=>{set('font',e.target.value,1);document.fonts.load(`900 40px "${e.target.value}"`).then(render)});
 $('size').addEventListener('input',e=>{$('sizeN').value=e.target.value;set('size',+e.target.value)});
 $('sizeN').addEventListener('change',e=>{const v=Math.max(4,+e.target.value||4);set('size',v,1);ui()});
+$('tLs').addEventListener('input',e=>{$('tLsN').value=e.target.value;set('ls',+e.target.value)});
+$('tLsN').addEventListener('change',e=>{const v=Math.max(-50,Math.min(300,+e.target.value||0));set('ls',v,1);ui()});
+$('tLh').addEventListener('input',e=>{$('tLhN').value=e.target.value;set('lh',+e.target.value)});
+$('tLhN').addEventListener('change',e=>{const v=Math.max(50,Math.min(500,+e.target.value||125));set('lh',v,1);ui()});
 $('bold').onclick=()=>{set('bold',!(cur()||style).bold,1);ui()};
 $('ital').onclick=()=>{set('ital',!(cur()||style).ital,1);ui()};
 document.querySelectorAll('#align button').forEach(b=>b.onclick=()=>{const L=cur();if(L){const bx=box(L);L.x=b.dataset.a==='left'?bx.x+(L.bg?L.size*.3:L.size*.08):b.dataset.a==='center'?bx.x+bx.w/2:bx.x+bx.w-(L.bg?L.size*.3:L.size*.08)}set('align',b.dataset.a,1);ui()});
@@ -746,7 +758,7 @@ function parseText(r){
   const ox=r.LayerOffsetX||0,oy=r.LayerOffsetY||0;
   const blocks=texts.map((t,i)=>{const a=textAttr(attrs[i]);if(!a.bbox)return null;a.bbox=[a.bbox[0]+ox,a.bbox[1]+oy,a.bbox[2]+ox,a.bbox[3]+oy];return{text:t.replace(/\r\n?/g,'\n'),orig:t.replace(/\r\n?/g,'\n'),bbox:a.bbox,color:a.color,size:0,fonts:a.fonts,weight:a.weight,label:a.label}}).filter(Boolean);
   if(!blocks.length)return null;
-  return{blocks,edited:false,font:'orig',align:'center',bold:/bold|heavy|black|굵/i.test(blocks[0].fonts.join(' ')),sw:0,sc:'#ffffff'};
+  return{blocks,edited:false,font:'orig',align:'center',bold:/bold|heavy|black|굵/i.test(blocks[0].fonts.join(' ')),sw:0,sc:'#ffffff',ls:0,lh:120};
 }
 async function inflate(u8){const s=new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate'));return new Uint8Array(await new Response(s).arrayBuffer())}
 const u16name=s=>{const a=new Uint8Array(s.length*2);for(let i=0;i<s.length;i++){a[i*2]=s.charCodeAt(i)>>8;a[i*2+1]=s.charCodeAt(i)&255}return a};
@@ -986,19 +998,19 @@ function insertNode(n){
   else{const w=sel&&where(sel.id);if(w)w.list.splice(w.i+1,0,n);else LC.root.children.push(n)}
   lsel=n.id;lCommit();lUI();lRender();
 }
-let tStyle={font:'Noto Sans KR',color:'#333333',bold:true,align:'center',sw:0,sc:'#ffffff'};
+let tStyle={font:'Noto Sans KR',color:'#333333',bold:true,align:'center',sw:0,sc:'#ffffff',ls:0,lh:120};
 try{Object.assign(tStyle,JSON.parse(localStorage.getItem('txtimg-ltext')||'{}'))}catch(e){}
 function addText(x,y,text){
   if(!LC)return flash('먼저 .clip 파일을 열어 주세요');
   x=x??LC.W/2;y=y??LC.H/2;text=text||'글자를 입력하세요';
   const size=Math.max(12,Math.round(Math.min(LC.W,LC.H)*.05));
   const n={id:'a'+aid++,name:text.split('\n')[0].slice(0,20),from:'add',vis:true,op:1,blend:0,clip:false,folder:false,tx:0,ty:0,
-    tl:{blocks:[{text,orig:text,bbox:[x,y,x,y],color:tStyle.color,size,fonts:[],weight:0,label:''}],edited:true,font:tStyle.font,align:tStyle.align,bold:tStyle.bold,sw:tStyle.sw,sc:tStyle.sc}};
+    tl:{blocks:[{text,orig:text,bbox:[x,y,x,y],color:tStyle.color,size,fonts:[],weight:0,label:''}],edited:true,font:tStyle.font,align:tStyle.align,bold:tStyle.bold,sw:tStyle.sw,sc:tStyle.sc,ls:tStyle.ls||0,lh:tStyle.lh||120}};
   insertNode(n);
   const t=$('lBlocks').querySelector('textarea');if(t){t.focus();t.select()}
   flash('글자를 넣었어요. 내용을 고치고 끌어서 옮기세요');
 }
-function keepTStyle(n){if(!n||n.from!=='add'||!n.tl)return;const tl=n.tl;tStyle={font:tl.font,color:tl.blocks[0].color,bold:tl.bold,align:tl.align,sw:tl.sw,sc:tl.sc};try{localStorage.setItem('txtimg-ltext',JSON.stringify(tStyle))}catch(e){}}
+function keepTStyle(n){if(!n||n.from!=='add'||!n.tl)return;const tl=n.tl;tStyle={font:tl.font,color:tl.blocks[0].color,bold:tl.bold,align:tl.align,sw:tl.sw,sc:tl.sc,ls:tl.ls||0,lh:tl.lh||120};try{localStorage.setItem('txtimg-ltext',JSON.stringify(tStyle))}catch(e){}}
 $('lAddT').onclick=()=>addText();
 function addImages(files){
   if(!LC)return flash('먼저 .clip 파일을 열어 주세요');
@@ -1093,16 +1105,17 @@ const fiCache={};function fontInstalled(name){if(name in fiCache)return fiCache[
 function fitBlock(n,b){const lines=b.orig.split('\n');lctx.save();lctx.font=tlFont(n,b,100);const w=Math.max(1,...lines.map(x=>lctx.measureText(x).width));lctx.restore();
   const[l,t,r,bt]=b.bbox;b.size=Math.max(4,Math.round(Math.min((r-l)/w*100,(bt-t)/lines.length)*2)/2)}
 function ensureEdit(n){if(n.tl.edited)return;n.tl.edited=true;n.tl.blocks.forEach(b=>{if(!b.size)fitBlock(n,b)})}
-function geom(n,b){const lines=b.text.split('\n'),lh=b.size*1.2,[l,t,r,bt]=b.bbox,tx=n.tx||0,ty=n.ty||0,a=n.tl.align;
+function geom(n,b){const lines=b.text.split('\n'),lh=b.size*(n.tl.lh||120)/100,[l,t,r,bt]=b.bbox,tx=n.tx||0,ty=n.ty||0,a=n.tl.align;
   return{lines,lh,ax:(a==='left'?l:a==='right'?r:(l+r)/2)+tx,y0:(t+bt)/2+ty-lines.length*lh/2}}
 function drawTL(g,n){
   n.tl.blocks.forEach(b=>{const G=geom(n,b);g.save();g.font=tlFont(n,b,b.size);g.textAlign=n.tl.align;g.textBaseline='middle';g.lineJoin='round';
-    G.lines.forEach((ln,i)=>{const y=G.y0+G.lh*(i+.5);if(n.tl.sw>0){g.strokeStyle=n.tl.sc;g.lineWidth=b.size*n.tl.sw/100*2;g.strokeText(ln,G.ax,y)}g.fillStyle=b.color;g.fillText(ln,G.ax,y)});g.restore()});
+    const sp=b.size*(n.tl.ls||0)/100,X=G.ax+lsDx(n.tl.align,sp);g.letterSpacing=sp+'px';
+    G.lines.forEach((ln,i)=>{const y=G.y0+G.lh*(i+.5);if(n.tl.sw>0){g.strokeStyle=n.tl.sc;g.lineWidth=b.size*n.tl.sw/100*2;g.strokeText(ln,X,y)}g.fillStyle=b.color;g.fillText(ln,X,y)});g.restore()});
 }
 function tlRect(n){
   let R=[1e9,1e9,-1e9,-1e9];const tx=n.tx||0,ty=n.ty||0;
   n.tl.blocks.forEach(b=>{let l,t,r,bt;
-    if(n.tl.edited){const G=geom(n,b);lctx.save();lctx.font=tlFont(n,b,b.size);const w=Math.max(0,...G.lines.map(x=>lctx.measureText(x).width));lctx.restore();
+    if(n.tl.edited){const G=geom(n,b);lctx.save();lctx.font=tlFont(n,b,b.size);lctx.letterSpacing=b.size*(n.tl.ls||0)/100+'px';const w=Math.max(0,...G.lines.map(x=>lctx.measureText(x).width));lctx.restore();
       l=n.tl.align==='left'?G.ax:n.tl.align==='right'?G.ax-w:G.ax-w/2;r=l+w;t=G.y0;bt=G.y0+G.lines.length*G.lh}
     else{[l,t,r,bt]=b.bbox;l+=tx;r+=tx;t+=ty;bt+=ty}
     R=[Math.min(R[0],l),Math.min(R[1],t),Math.max(R[2],r),Math.max(R[3],bt)]});
@@ -1123,6 +1136,7 @@ function tlPanel(n){
   $('lBlocks').querySelectorAll('input').forEach(x=>{const b=tl.blocks[+x.dataset.i];if(document.activeElement===x)return;if(x.dataset.k==='size'||x.dataset.k==='sizeR')x.value=b.size;else x.value=b.color});
   $('lFont').options[0].hidden=n.from==='add';  $('lFont').value=tl.font;$('lBold').checked=tl.bold;$('lSw').value=tl.sw;$('lSc').value=tl.sc;
   $('lAlign').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===tl.align));
+  $('lLs').value=tl.ls||0;$('lLh').value=tl.lh||120;if(document.activeElement!==$('lLsN'))$('lLsN').value=tl.ls||0;if(document.activeElement!==$('lLhN'))$('lLhN').value=tl.lh||120;
   fontNote(n);
 }
 const selTL=()=>{const n=find(lsel);return n&&n.tl?n:null};
@@ -1139,10 +1153,14 @@ $('lAlign').addEventListener('click',e=>{const b=e.target.closest('button');if(b
     const left=n.tl.align==='left'?G.ax:n.tl.align==='right'?G.ax-w:G.ax-w/2,nx=b.dataset.v==='left'?left:b.dataset.v==='right'?left+w:left+w/2,[l,,r]=k.bbox,tx=n.tx||0,cur=(b.dataset.v==='left'?l:b.dataset.v==='right'?r:(l+r)/2)+tx;
     k.bbox=[k.bbox[0]+nx-cur,k.bbox[1],k.bbox[2]+nx-cur,k.bbox[3]]})}
   n.tl.align=b.dataset.v},1)});
+$('lLs').addEventListener('input',e=>{$('lLsN').value=e.target.value;tlChange(n=>{n.tl.ls=+e.target.value})});
+$('lLsN').addEventListener('change',e=>{const v=Math.max(-50,Math.min(300,+e.target.value||0));tlChange(n=>{n.tl.ls=v},1)});
+$('lLh').addEventListener('input',e=>{$('lLhN').value=e.target.value;tlChange(n=>{n.tl.lh=+e.target.value})});
+$('lLhN').addEventListener('change',e=>{const v=Math.max(50,Math.min(500,+e.target.value||120));tlChange(n=>{n.tl.lh=v},1)});
 $('lBold').onchange=e=>tlChange(n=>{n.tl.bold=e.target.checked},1);
 $('lSw').addEventListener('input',e=>tlChange(n=>{n.tl.sw=+e.target.value}));
 $('lSc').addEventListener('input',e=>tlChange(n=>{n.tl.sc=e.target.value}));
-$('lRevert').onclick=()=>{const n=selTL();if(!n)return;n.tl.edited=false;n.tl.font='orig';n.tl.bold=/bold|heavy|black|굵/i.test(n.tl.blocks[0].fonts.join(' '));n.tl.sw=0;n.tl.align='center';n.tx=n.ty=0;n.sx=n.sy=1;n.rot=0;
+$('lRevert').onclick=()=>{const n=selTL();if(!n)return;n.tl.edited=false;n.tl.font='orig';n.tl.bold=/bold|heavy|black|굵/i.test(n.tl.blocks[0].fonts.join(' '));n.tl.sw=0;n.tl.align='center';n.tx=n.ty=0;n.sx=n.sy=1;n.rot=0;n.tl.ls=0;n.tl.lh=120;
   n.tl.blocks.forEach(b=>{b.text=b.orig;b.size=0});lTextFor=null;lCommit();lUI();lRender()};
 lcv.addEventListener('dblclick',e=>{if(!LC)return;const p=lpt(e),n=lHit(p);if(!n){addText(p.x,p.y);return}if(n&&n.tl){lsel=n.id;lUI();lRender();const t=$('lBlocks').querySelector('textarea');if(t){t.focus();t.select()}}});
 
