@@ -184,6 +184,7 @@ input[type=color]{width:40px;height:36px;padding:2px;border:1px solid var(--line
         <select id="lFont" aria-label="글꼴"></select>
         <p class="note" id="lFontNote"></p>
         <div class="row"><label for="lLs">자간</label><input type="range" id="lLs" min="-20" max="100"><input type="number" class="num" id="lLsN" min="-50" max="300" aria-label="자간(%)"></div>
+        <div class="row"><label for="lWrap">줄바꿈 너비</label><input type="number" class="num" id="lWrap" min="0" aria-label="자동 줄바꿈 너비(px)"><span class="note">px</span><button class="btn" id="lWrapOff">끄기</button></div>
         <div class="row"><label for="lLh">행간</label><input type="range" id="lLh" min="80" max="300"><input type="number" class="num" id="lLhN" min="50" max="500" aria-label="행간(%)"></div>
         <div class="seg" id="lAlign"><button data-v="left">왼쪽</button><button data-v="center">가운데</button><button data-v="right">오른쪽</button></div>
         <label class="chk"><input type="checkbox" id="lBold">굵게</label>
@@ -194,7 +195,7 @@ input[type=color]{width:40px;height:36px;padding:2px;border:1px solid var(--line
     </div>
   </div>
   <button class="btn full" id="lSend" disabled>합성한 이미지를 글씨 쓰기 탭으로 보내기</button>
-  <p class="note">「글자 추가」를 누르거나 캔버스의 빈 곳을 더블클릭하면 새 글자 레이어가 생깁니다. 레이어 순서는 목록 왼쪽의 점 손잡이를 끌어 바꿉니다(폴더 안팎으로도 옮길 수 있어요). 네 모서리와 네 변의 손잡이로 크기를 바꿉니다(변 손잡이는 가로나 세로만 늘이고 줄임). 위쪽 동그란 손잡이를 끌면 회전합니다(Shift: 15° 단위, 키보드 [ ]). 추가한 이미지는 끌어서 옮기고, 오른쪽 아래 모서리로 크기를 바꿉니다(Shift를 누르면 비율 해제). 이미지는 붙여넣기(<kbd>Ctrl</kbd>+<kbd>V</kbd>)나 끌어다 놓기로도 추가됩니다. 결과는 PNG로 저장되고, .clip 파일로 다시 저장되지는 않아요.</p>
+  <p class="note">「글자 추가」를 누르거나 캔버스의 빈 곳을 더블클릭하면 새 글자 레이어가 생깁니다. 레이어 순서는 목록 왼쪽의 점 손잡이를 끌어 바꿉니다(폴더 안팎으로도 옮길 수 있어요). 네 모서리와 네 변의 손잡이로 크기를 바꿉니다(변 손잡이는 가로나 세로만 늘이고 줄임. 글자 레이어는 좌우 손잡이로 글 상자 너비를 바꾸면 자동으로 줄이 바뀜). 위쪽 동그란 손잡이를 끌면 회전합니다(Shift: 15° 단위, 키보드 [ ]). 추가한 이미지는 끌어서 옮기고, 오른쪽 아래 모서리로 크기를 바꿉니다(Shift를 누르면 비율 해제). 이미지는 붙여넣기(<kbd>Ctrl</kbd>+<kbd>V</kbd>)나 끌어다 놓기로도 추가됩니다. 결과는 PNG로 저장되고, .clip 파일로 다시 저장되지는 않아요.</p>
   <input type="file" id="lFile" accept=".clip" hidden><input type="file" id="lImg" accept="image/*" multiple hidden>
  </div>
  <div class="pane" id="pCard" role="tabpanel" aria-labelledby="tCard" hidden>
@@ -1071,7 +1072,12 @@ lcv.addEventListener('pointermove',e=>{
     let w=a?Math.max(8,Math.abs(l.x-ax)):c.w,h=b?Math.max(8,Math.abs(l.y-ay)):c.h;
     if(a&&b&&lLock!==e.shiftKey){const r=c.w/c.h;if(w/r>h)h=w/r;else w=h*r}
     const lx=a?ax+a*w/2:0,ly=b?ay+b*h/2:0,t=(n.rot||0)*Math.PI/180,cx=c.cx+lx*Math.cos(t)-ly*Math.sin(t),cy=c.cy+lx*Math.sin(t)+ly*Math.cos(t);
-    if(n.tl){n.sx=Math.max(.05,lDrag.sx*w/c.w);n.sy=Math.max(.05,lDrag.sy*h/c.h);n.tx=lDrag.tx+cx-c.cx;n.ty=lDrag.ty+cy-c.cy}
+    if(n.tl){
+      if(a)n.tl.wrap=Math.max(4,w/(n.sx||1));
+      if(b)n.sy=Math.max(.05,lDrag.sy*h/c.h);
+      const R=tlRect(n);n.tx=(n.tx||0)+cx-(R[0]+R[2])/2;n.ty=(n.ty||0)+cy-(R[1]+R[3])/2;
+      tlPanel(n);
+    }
     else{n.w=w;n.h=h;n.x=cx-w/2;n.y=cy-h/2}
     syncSize(n);
   }
@@ -1105,7 +1111,11 @@ const fiCache={};function fontInstalled(name){if(name in fiCache)return fiCache[
 function fitBlock(n,b){const lines=b.orig.split('\n');lctx.save();lctx.font=tlFont(n,b,100);const w=Math.max(1,...lines.map(x=>lctx.measureText(x).width));lctx.restore();
   const[l,t,r,bt]=b.bbox;b.size=Math.max(4,Math.round(Math.min((r-l)/w*100,(bt-t)/lines.length)*2)/2)}
 function ensureEdit(n){if(n.tl.edited)return;n.tl.edited=true;n.tl.blocks.forEach(b=>{if(!b.size)fitBlock(n,b)})}
-function geom(n,b){const lines=b.text.split('\n'),lh=b.size*(n.tl.lh||120)/100,[l,t,r,bt]=b.bbox,tx=n.tx||0,ty=n.ty||0,a=n.tl.align;
+function tlLines(n,b){
+  const wr=n.tl.wrap||0;if(!wr)return b.text.split('\n');
+  lctx.save();lctx.font=tlFont(n,b,b.size);lctx.letterSpacing=b.size*(n.tl.ls||0)/100+'px';const out=wrap(lctx,b.text,wr);lctx.restore();return out.length?out:[''];
+}
+function geom(n,b){const lines=tlLines(n,b),lh=b.size*(n.tl.lh||120)/100,[l,t,r,bt]=b.bbox,tx=n.tx||0,ty=n.ty||0,a=n.tl.align;
   return{lines,lh,ax:(a==='left'?l:a==='right'?r:(l+r)/2)+tx,y0:(t+bt)/2+ty-lines.length*lh/2}}
 function drawTL(g,n){
   n.tl.blocks.forEach(b=>{const G=geom(n,b);g.save();g.font=tlFont(n,b,b.size);g.textAlign=n.tl.align;g.textBaseline='middle';g.lineJoin='round';
@@ -1115,7 +1125,7 @@ function drawTL(g,n){
 function tlRect(n){
   let R=[1e9,1e9,-1e9,-1e9];const tx=n.tx||0,ty=n.ty||0;
   n.tl.blocks.forEach(b=>{let l,t,r,bt;
-    if(n.tl.edited){const G=geom(n,b);lctx.save();lctx.font=tlFont(n,b,b.size);lctx.letterSpacing=b.size*(n.tl.ls||0)/100+'px';const w=Math.max(0,...G.lines.map(x=>lctx.measureText(x).width));lctx.restore();
+    if(n.tl.edited){const G=geom(n,b);lctx.save();lctx.font=tlFont(n,b,b.size);lctx.letterSpacing=b.size*(n.tl.ls||0)/100+'px';const w=n.tl.wrap>0?n.tl.wrap:Math.max(0,...G.lines.map(x=>lctx.measureText(x).width));lctx.restore();
       l=n.tl.align==='left'?G.ax:n.tl.align==='right'?G.ax-w:G.ax-w/2;r=l+w;t=G.y0;bt=G.y0+G.lines.length*G.lh}
     else{[l,t,r,bt]=b.bbox;l+=tx;r+=tx;t+=ty;bt+=ty}
     R=[Math.min(R[0],l),Math.min(R[1],t),Math.max(R[2],r),Math.max(R[3],bt)]});
@@ -1136,6 +1146,7 @@ function tlPanel(n){
   $('lBlocks').querySelectorAll('input').forEach(x=>{const b=tl.blocks[+x.dataset.i];if(document.activeElement===x)return;if(x.dataset.k==='size'||x.dataset.k==='sizeR')x.value=b.size;else x.value=b.color});
   $('lFont').options[0].hidden=n.from==='add';  $('lFont').value=tl.font;$('lBold').checked=tl.bold;$('lSw').value=tl.sw;$('lSc').value=tl.sc;
   $('lAlign').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===tl.align));
+  if(document.activeElement!==$('lWrap'))$('lWrap').value=tl.wrap?Math.round(tl.wrap):'';$('lWrap').placeholder='끔';$('lWrapOff').disabled=!tl.wrap;
   $('lLs').value=tl.ls||0;$('lLh').value=tl.lh||120;if(document.activeElement!==$('lLsN'))$('lLsN').value=tl.ls||0;if(document.activeElement!==$('lLhN'))$('lLhN').value=tl.lh||120;
   fontNote(n);
 }
@@ -1153,6 +1164,12 @@ $('lAlign').addEventListener('click',e=>{const b=e.target.closest('button');if(b
     const left=n.tl.align==='left'?G.ax:n.tl.align==='right'?G.ax-w:G.ax-w/2,nx=b.dataset.v==='left'?left:b.dataset.v==='right'?left+w:left+w/2,[l,,r]=k.bbox,tx=n.tx||0,cur=(b.dataset.v==='left'?l:b.dataset.v==='right'?r:(l+r)/2)+tx;
     k.bbox=[k.bbox[0]+nx-cur,k.bbox[1],k.bbox[2]+nx-cur,k.bbox[3]]})}
   n.tl.align=b.dataset.v},1)});
+function setWrap(v){const n=selTL();if(!n)return;ensureEdit(n);const R0=tlRect(n),c0=[(R0[0]+R0[2])/2,(R0[1]+R0[3])/2];
+  n.tl.wrap=v>0?Math.max(4,v):0;const R=tlRect(n);
+  if(n.tl.align==='left'){n.tx=(n.tx||0)+R0[0]-R[0]}else if(n.tl.align==='right'){n.tx=(n.tx||0)+R0[2]-R[2]}
+  lRender();lCommit();lUI()}
+$('lWrap').addEventListener('change',e=>setWrap(+e.target.value||0));
+$('lWrapOff').onclick=()=>setWrap(0);
 $('lLs').addEventListener('input',e=>{$('lLsN').value=e.target.value;tlChange(n=>{n.tl.ls=+e.target.value})});
 $('lLsN').addEventListener('change',e=>{const v=Math.max(-50,Math.min(300,+e.target.value||0));tlChange(n=>{n.tl.ls=v},1)});
 $('lLh').addEventListener('input',e=>{$('lLhN').value=e.target.value;tlChange(n=>{n.tl.lh=+e.target.value})});
@@ -1160,7 +1177,7 @@ $('lLhN').addEventListener('change',e=>{const v=Math.max(50,Math.min(500,+e.targ
 $('lBold').onchange=e=>tlChange(n=>{n.tl.bold=e.target.checked},1);
 $('lSw').addEventListener('input',e=>tlChange(n=>{n.tl.sw=+e.target.value}));
 $('lSc').addEventListener('input',e=>tlChange(n=>{n.tl.sc=e.target.value}));
-$('lRevert').onclick=()=>{const n=selTL();if(!n)return;n.tl.edited=false;n.tl.font='orig';n.tl.bold=/bold|heavy|black|굵/i.test(n.tl.blocks[0].fonts.join(' '));n.tl.sw=0;n.tl.align='center';n.tx=n.ty=0;n.sx=n.sy=1;n.rot=0;n.tl.ls=0;n.tl.lh=120;
+$('lRevert').onclick=()=>{const n=selTL();if(!n)return;n.tl.edited=false;n.tl.font='orig';n.tl.bold=/bold|heavy|black|굵/i.test(n.tl.blocks[0].fonts.join(' '));n.tl.sw=0;n.tl.align='center';n.tx=n.ty=0;n.sx=n.sy=1;n.rot=0;n.tl.ls=0;n.tl.lh=120;n.tl.wrap=0;
   n.tl.blocks.forEach(b=>{b.text=b.orig;b.size=0});lTextFor=null;lCommit();lUI();lRender()};
 lcv.addEventListener('dblclick',e=>{if(!LC)return;const p=lpt(e),n=lHit(p);if(!n){addText(p.x,p.y);return}if(n&&n.tl){lsel=n.id;lUI();lRender();const t=$('lBlocks').querySelector('textarea');if(t){t.focus();t.select()}}});
 
