@@ -173,6 +173,8 @@ input[type=color]{width:40px;height:36px;padding:2px;border:1px solid var(--line
       <div class="row"><label for="lOp">불투명도</label><input type="range" id="lOp" min="0" max="100"><span class="num2" id="lOpN"></span></div>
       <select id="lBlend" aria-label="합성 모드"></select>
       <div class="row" id="lRotRow"><label for="lRot">회전</label><input type="range" id="lRot" min="-180" max="180" step="1"><input type="number" class="num" id="lRotN" min="-180" max="180" aria-label="회전 각도(도)"><button class="btn" id="lRot0">0°</button></div>
+      <div class="row" id="lSizeRow"><label for="lW" id="lWl">가로</label><input type="number" class="num" id="lW" min="1"><label for="lH" id="lHl">세로</label><input type="number" class="num" id="lH" min="1"><button class="btn" id="lSizeReset">원래 비율</button></div>
+      <label class="chk" id="lLockRow"><input type="checkbox" id="lLock">모서리 끌 때 비율 유지 (Shift를 누르면 반대로)</label>
       <label class="chk"><input type="checkbox" id="lClip">아래 레이어에 클리핑</label>
       <div class="row"><button class="btn" id="lUp">위로</button><button class="btn" id="lDown">아래로</button><button class="btn" id="lDup">복제</button><button class="btn danger" id="lDel">삭제</button></div>
       <div id="lText" class="sec" hidden>
@@ -190,7 +192,7 @@ input[type=color]{width:40px;height:36px;padding:2px;border:1px solid var(--line
     </div>
   </div>
   <button class="btn full" id="lSend" disabled>합성한 이미지를 글씨 쓰기 탭으로 보내기</button>
-  <p class="note">「글자 추가」를 누르거나 캔버스의 빈 곳을 더블클릭하면 새 글자 레이어가 생깁니다. 레이어 순서는 목록 왼쪽의 점 손잡이를 끌어 바꿉니다(폴더 안팎으로도 옮길 수 있어요). 위쪽 동그란 손잡이를 끌면 회전합니다(Shift: 15° 단위, 키보드 [ ]). 추가한 이미지는 끌어서 옮기고, 오른쪽 아래 모서리로 크기를 바꿉니다(Shift를 누르면 비율 해제). 이미지는 붙여넣기(<kbd>Ctrl</kbd>+<kbd>V</kbd>)나 끌어다 놓기로도 추가됩니다. 결과는 PNG로 저장되고, .clip 파일로 다시 저장되지는 않아요.</p>
+  <p class="note">「글자 추가」를 누르거나 캔버스의 빈 곳을 더블클릭하면 새 글자 레이어가 생깁니다. 레이어 순서는 목록 왼쪽의 점 손잡이를 끌어 바꿉니다(폴더 안팎으로도 옮길 수 있어요). 네 모서리와 네 변의 손잡이로 크기를 바꿉니다(변 손잡이는 가로나 세로만 늘이고 줄임). 위쪽 동그란 손잡이를 끌면 회전합니다(Shift: 15° 단위, 키보드 [ ]). 추가한 이미지는 끌어서 옮기고, 오른쪽 아래 모서리로 크기를 바꿉니다(Shift를 누르면 비율 해제). 이미지는 붙여넣기(<kbd>Ctrl</kbd>+<kbd>V</kbd>)나 끌어다 놓기로도 추가됩니다. 결과는 PNG로 저장되고, .clip 파일로 다시 저장되지는 않아요.</p>
   <input type="file" id="lFile" accept=".clip" hidden><input type="file" id="lImg" accept="image/*" multiple hidden>
  </div>
  <div class="pane" id="pCard" role="tabpanel" aria-labelledby="tCard" hidden>
@@ -836,6 +838,22 @@ let LC=null,lsel=null,lHist=[],lHi=-1,lDrag=null,aid=1;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 function buf(i){let c=pool[i];if(!c)c=pool[i]=document.createElement('canvas');if(c.width!==LC.W||c.height!==LC.H){c.width=LC.W;c.height=LC.H}
   const g=c.getContext('2d');g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';g.clearRect(0,0,c.width,c.height);return c}
+/* 크기 */
+let lLock=true;try{lLock=localStorage.getItem('txtimg-lock')!=='0'}catch(e){}
+$('lLock').checked=lLock;$('lLock').onchange=e=>{lLock=e.target.checked;try{localStorage.setItem('txtimg-lock',lLock?'1':'0')}catch(err){}};
+function syncSize(n){
+  const t=!!n.tl;$('lWl').textContent=t?'가로 %':'가로';$('lHl').textContent=t?'세로 %':'세로';$('lSizeReset').textContent=t?'100%로':'원래 비율';
+  const w=t?Math.round((n.sx||1)*100):Math.round(n.w),h=t?Math.round((n.sy||1)*100):Math.round(n.h);
+  if(document.activeElement!==$('lW'))$('lW').value=w;if(document.activeElement!==$('lH'))$('lH').value=h;
+}
+function setSize(which,v){
+  const n=find(lsel);if(!canRot(n))return;v=Math.max(1,+v||1);
+  if(n.tl){ensureEdit(n);const k=v/100;if(lLock){n.sx=n.sy=k}else if(which==='w')n.sx=k;else n.sy=k}
+  else{const cx=n.x+n.w/2,cy=n.y+n.h/2,r=n.w/n.h;if(which==='w'){n.w=v;if(lLock)n.h=v/r}else{n.h=v;if(lLock)n.w=v*r}n.x=cx-n.w/2;n.y=cy-n.h/2}
+  syncSize(n);lCommit();lRender();
+}
+$('lW').addEventListener('change',e=>setSize('w',e.target.value));$('lH').addEventListener('change',e=>setSize('h',e.target.value));
+$('lSizeReset').onclick=()=>{const n=find(lsel);if(!canRot(n))return;if(n.tl){n.sx=n.sy=1}else{const cy=n.y+n.h/2;n.h=n.w*n.bmp.height/n.bmp.width;n.y=cy-n.h/2}syncSize(n);lCommit();lRender()};
 /* 회전 */
 const normRot=a=>{a=Math.round(((a%360)+540)%360-180);return a===-180?180:a};
 function syncRot(n){const v=n.rot||0;$('lRot').value=v;if(document.activeElement!==$('lRotN'))$('lRotN').value=v}
@@ -843,17 +861,20 @@ function setRot(v,commit){const n=find(lsel);if(!canRot(n))return;n.rot=normRot(
 $('lRot').addEventListener('input',e=>setRot(e.target.value));$('lRot').addEventListener('change',e=>setRot(e.target.value,1));
 $('lRotN').addEventListener('change',e=>setRot(e.target.value,1));$('lRot0').onclick=()=>setRot(0,1);
 const canRot=n=>!!n&&(n.from==='add'||!!n.tl);
-function rotRect(n){if(n.tl){const R=tlRect(n);return{cx:(R[0]+R[2])/2,cy:(R[1]+R[3])/2,w:R[2]-R[0],h:R[3]-R[1],pad:4}}return{cx:n.x+n.w/2,cy:n.y+n.h/2,w:n.w,h:n.h,pad:0}}
+function rotRect(n){if(n.tl){const R=tlRect(n);return{cx:(R[0]+R[2])/2,cy:(R[1]+R[3])/2,w:(R[2]-R[0])*(n.sx||1),h:(R[3]-R[1])*(n.sy||1),pad:4}}return{cx:n.x+n.w/2,cy:n.y+n.h/2,w:n.w,h:n.h,pad:0}}
 function toLocal(p,c,deg){const a=-(deg||0)*Math.PI/180,dx=p.x-c.cx,dy=p.y-c.cy;return{x:dx*Math.cos(a)-dy*Math.sin(a),y:dx*Math.sin(a)+dy*Math.cos(a)}}
-function withRot(g,n,fn){if(!n.rot||!canRot(n)){fn();return}const c=rotRect(n);g.save();g.translate(c.cx,c.cy);g.rotate(n.rot*Math.PI/180);g.translate(-c.cx,-c.cy);fn();g.restore()}
+function withRot(g,n,fn){const sx=n.tl?(n.sx||1):1,sy=n.tl?(n.sy||1):1;if(!canRot(n)||(!n.rot&&sx===1&&sy===1)){fn();return}const c=rotRect(n);g.save();g.translate(c.cx,c.cy);g.rotate((n.rot||0)*Math.PI/180);g.scale(sx,sy);g.translate(-c.cx,-c.cy);fn();g.restore()}
 const pxr=()=>lcv.width/lcv.getBoundingClientRect().width||1;
-function handles(n){const c=rotRect(n),r=pxr(),pd=c.pad*r;return{c,r,cor:{x:c.w/2+pd,y:c.h/2+pd},rot:{x:0,y:-c.h/2-pd-30*r}}}
-function onRotH(p){const n=find(lsel);if(!canRot(n)||!shown(n))return false;const H=handles(n),l=toLocal(p,H.c,n.rot);return Math.hypot(l.x-H.rot.x,l.y-H.rot.y)<14*H.r}
+const HS=[['nw',-1,-1],['n',0,-1],['ne',1,-1],['e',1,0],['se',1,1],['s',0,1],['sw',-1,1],['w',-1,0]];
+function selH(n){const c=rotRect(n),r=pxr(),pd=c.pad*r;return{c,r,hs:HS.map(([k,a,b])=>({k,a,b,x:a*(c.w/2+pd),y:b*(c.h/2+pd)})),rot:{x:0,y:-c.h/2-pd-30*r}}}
+function onHandle(p){const n=find(lsel);if(!canRot(n)||!shown(n))return null;const H=selH(n),l=toLocal(p,H.c,n.rot);for(const h of H.hs)if(Math.abs(l.x-h.x)<12*H.r&&Math.abs(l.y-h.y)<12*H.r)return h;return null}
+function hCursor(h,rot){const a=((Math.atan2(h.b,h.a)*180/Math.PI+(rot||0))%180+180)%180;return a<22.5||a>=157.5?'ew-resize':a<67.5?'nwse-resize':a<112.5?'ns-resize':'nesw-resize'}
+function onRotH(p){const n=find(lsel);if(!canRot(n)||!shown(n))return false;const H=selH(n),l=toLocal(p,H.c,n.rot);return Math.hypot(l.x-H.rot.x,l.y-H.rot.y)<14*H.r}
 function drawSel(n){
-  const H=handles(n),c=H.c,r=H.r,pd=c.pad*r,hs=12*r;lctx.save();lctx.translate(c.cx,c.cy);lctx.rotate((n.rot||0)*Math.PI/180);
+  const H=selH(n),c=H.c,r=H.r,pd=c.pad*r,hs=12*r;lctx.save();lctx.translate(c.cx,c.cy);lctx.rotate((n.rot||0)*Math.PI/180);
   lctx.strokeStyle='#ff4d2e';lctx.lineWidth=1.5*r;lctx.setLineDash([6*r,4*r]);lctx.strokeRect(-c.w/2-pd,-c.h/2-pd,c.w+2*pd,c.h+2*pd);lctx.setLineDash([]);
   lctx.beginPath();lctx.moveTo(0,-c.h/2-pd);lctx.lineTo(0,H.rot.y);lctx.stroke();
-  lctx.fillStyle='#fff';lctx.fillRect(H.cor.x-hs/2,H.cor.y-hs/2,hs,hs);lctx.strokeRect(H.cor.x-hs/2,H.cor.y-hs/2,hs,hs);
+  lctx.fillStyle='#fff';H.hs.forEach(h=>{const z=h.a&&h.b?hs:hs*.8;lctx.fillRect(h.x-z/2,h.y-z/2,z,z);lctx.strokeRect(h.x-z/2,h.y-z/2,z,z)});
   lctx.beginPath();lctx.arc(0,H.rot.y,7*r,0,7);lctx.fill();lctx.stroke();
   lctx.beginPath();lctx.arc(0,H.rot.y,3.5*r,-2.4,1.4);lctx.stroke();lctx.restore();
 }
@@ -909,6 +930,7 @@ function lUI(){
   if(n){$('lOp').value=Math.round(n.op*100);$('lOpN').textContent=Math.round(n.op*100)+'%';$('lBlend').value=BOP[n.blend]?n.blend:0;$('lClip').checked=n.clip}
   ['lDup','lDel'].forEach(k=>$(k).disabled=!add);$('lFitRow').hidden=!add||!!n.tl;$('lRevert').hidden=!!(n&&n.from==='add');$('lTextNote').hidden=!!(n&&n.from==='add');
   tlPanel(n);$('lRotRow').hidden=!canRot(n);if(canRot(n))syncRot(n);
+  $('lSizeRow').hidden=$('lLockRow').hidden=!canRot(n);if(canRot(n))syncSize(n);
   $('lAdd').disabled=false;$('lAddT').disabled=false;$('lSend').disabled=false;
 }
 $('lTree').addEventListener('click',e=>{
@@ -1013,14 +1035,15 @@ $('lSend').onclick=()=>{if(!LC)return;lComposite().toBlob(b=>{if(!b)return;setMo
 function lpt(e){const r=lcv.getBoundingClientRect();return{x:(e.clientX-r.left)*lcv.width/r.width,y:(e.clientY-r.top)*lcv.height/r.height}}
 function lHit(p){let hit=null;walkT(LC.root.children,n=>{if(!shown(n))return;
   if(canRot(n)){const c=rotRect(n),l=toLocal(p,c,n.rot),m=n.tl?6:0;if(Math.abs(l.x)<=c.w/2+m&&Math.abs(l.y)<=c.h/2+m)hit=n}});return hit}
-function onCorner(p){const n=find(lsel);if(!canRot(n)||!shown(n))return false;const H=handles(n),l=toLocal(p,H.c,n.rot);return Math.abs(l.x-H.cor.x)<16*H.r&&Math.abs(l.y-H.cor.y)<16*H.r}
+
 lcv.addEventListener('pointerdown',e=>{
   if(!LC)return;const p=lpt(e);lcv.setPointerCapture(e.pointerId);
   if(onRotH(p)){const n=find(lsel),c=rotRect(n);lDrag={m:'rot',n,c,a0:Math.atan2(p.y-c.cy,p.x-c.cx)*180/Math.PI,r0:n.rot||0,moved:false};return}
-  if(onCorner(p)){const n=find(lsel);
-    if(!n.tl&&n.rot){const c=rotRect(n);lDrag={m:'rc',n,c,moved:false};return}
-    if(n.tl){ensureEdit(n);const R=tlRect(n),c=[(R[0]+R[2])/2,(R[1]+R[3])/2];lDrag={m:'ts',n,c,d0:Math.max(4,Math.hypot(p.x-c[0],p.y-c[1])),s0:n.tl.blocks.map(b=>b.size),moved:false};return}
-    lDrag={m:'r',n,p,w:n.w,h:n.h,moved:false};return}
+  const hd=onHandle(p);
+  if(hd){const n=find(lsel);
+    if(n.tl&&hd.a&&hd.b&&lLock!==e.shiftKey){ensureEdit(n);const R=tlRect(n),c=[(R[0]+R[2])/2,(R[1]+R[3])/2];lDrag={m:'ts',n,c,d0:Math.max(4,Math.hypot(p.x-c[0],p.y-c[1])),s0:n.tl.blocks.map(b=>b.size),moved:false};return}
+    if(n.tl)ensureEdit(n);
+    lDrag={m:'h',n,h:hd,c:rotRect(n),tx:n.tx||0,ty:n.ty||0,sx:n.sx||1,sy:n.sy||1,moved:false};return}
   const n=lHit(p);
   if(n&&n.tl){lsel=n.id;lDrag={m:'t',n,p,tx:n.tx||0,ty:n.ty||0,moved:false};lUI();lRender()}
   else if(n){lsel=n.id;lDrag={m:'d',n,dx:p.x-n.x,dy:p.y-n.y,moved:false};lUI();lRender()}
@@ -1028,14 +1051,21 @@ lcv.addEventListener('pointerdown',e=>{
 });
 lcv.addEventListener('pointermove',e=>{
   if(!LC)return;const p=lpt(e);
-  if(!lDrag){lcv.style.cursor=onRotH(p)?'grab':onCorner(p)?'nwse-resize':lHit(p)?'move':'default';return}
+  if(!lDrag){lcv.style.cursor=onRotH(p)?'grab':(hh=>hh?hCursor(hh,find(lsel).rot):lHit(p)?'move':'default')(onHandle(p));return}
   const n=lDrag.n;lDrag.moved=true;
   if(lDrag.m==='rot'){let a=lDrag.r0+Math.atan2(p.y-lDrag.c.cy,p.x-lDrag.c.cx)*180/Math.PI-lDrag.a0;if(e.shiftKey)a=Math.round(a/15)*15;n.rot=normRot(a);syncRot(n)}
-  else if(lDrag.m==='rc'){const l=toLocal(p,lDrag.c,n.rot);let w=Math.max(8,Math.abs(l.x)*2),h=Math.max(8,Math.abs(l.y)*2);if(!e.shiftKey){const r=n.bmp.width/n.bmp.height;if(w/r>h)h=w/r;else w=h*r}n.w=w;n.h=h;n.x=lDrag.c.cx-w/2;n.y=lDrag.c.cy-h/2}
+  else if(lDrag.m==='h'){
+    const c=lDrag.c,{a,b}=lDrag.h,l=toLocal(p,c,n.rot),ax=-a*c.w/2,ay=-b*c.h/2;
+    let w=a?Math.max(8,Math.abs(l.x-ax)):c.w,h=b?Math.max(8,Math.abs(l.y-ay)):c.h;
+    if(a&&b&&lLock!==e.shiftKey){const r=c.w/c.h;if(w/r>h)h=w/r;else w=h*r}
+    const lx=a?ax+a*w/2:0,ly=b?ay+b*h/2:0,t=(n.rot||0)*Math.PI/180,cx=c.cx+lx*Math.cos(t)-ly*Math.sin(t),cy=c.cy+lx*Math.sin(t)+ly*Math.cos(t);
+    if(n.tl){n.sx=Math.max(.05,lDrag.sx*w/c.w);n.sy=Math.max(.05,lDrag.sy*h/c.h);n.tx=lDrag.tx+cx-c.cx;n.ty=lDrag.ty+cy-c.cy}
+    else{n.w=w;n.h=h;n.x=cx-w/2;n.y=cy-h/2}
+    syncSize(n);
+  }
   else if(lDrag.m==='ts'){const f=Math.max(.05,Math.hypot(p.x-lDrag.c[0],p.y-lDrag.c[1])/lDrag.d0);n.tl.blocks.forEach((b,i)=>b.size=Math.max(4,Math.round(lDrag.s0[i]*f*2)/2));tlPanel(n)}
   else if(lDrag.m==='t'){n.tx=lDrag.tx+p.x-lDrag.p.x;n.ty=lDrag.ty+p.y-lDrag.p.y}
   else if(lDrag.m==='d'){n.x=p.x-lDrag.dx;n.y=p.y-lDrag.dy}
-  else{let w=Math.max(8,lDrag.w+p.x-lDrag.p.x),h=Math.max(8,lDrag.h+p.y-lDrag.p.y);if(!e.shiftKey){const r=n.bmp.width/n.bmp.height;if(w/r>h)h=w/r;else w=h*r}n.w=w;n.h=h}
   lRender();
 });
 const lEnd=()=>{if(lDrag&&lDrag.moved){lCommit();if(lDrag.m==='ts')lUI()}lDrag=null};
@@ -1112,7 +1142,7 @@ $('lAlign').addEventListener('click',e=>{const b=e.target.closest('button');if(b
 $('lBold').onchange=e=>tlChange(n=>{n.tl.bold=e.target.checked},1);
 $('lSw').addEventListener('input',e=>tlChange(n=>{n.tl.sw=+e.target.value}));
 $('lSc').addEventListener('input',e=>tlChange(n=>{n.tl.sc=e.target.value}));
-$('lRevert').onclick=()=>{const n=selTL();if(!n)return;n.tl.edited=false;n.tl.font='orig';n.tl.bold=/bold|heavy|black|굵/i.test(n.tl.blocks[0].fonts.join(' '));n.tl.sw=0;n.tl.align='center';n.tx=n.ty=0;
+$('lRevert').onclick=()=>{const n=selTL();if(!n)return;n.tl.edited=false;n.tl.font='orig';n.tl.bold=/bold|heavy|black|굵/i.test(n.tl.blocks[0].fonts.join(' '));n.tl.sw=0;n.tl.align='center';n.tx=n.ty=0;n.sx=n.sy=1;n.rot=0;
   n.tl.blocks.forEach(b=>{b.text=b.orig;b.size=0});lTextFor=null;lCommit();lUI();lRender()};
 lcv.addEventListener('dblclick',e=>{if(!LC)return;const p=lpt(e),n=lHit(p);if(!n){addText(p.x,p.y);return}if(n&&n.tl){lsel=n.id;lUI();lRender();const t=$('lBlocks').querySelector('textarea');if(t){t.focus();t.select()}}});
 
