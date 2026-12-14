@@ -166,7 +166,7 @@ input[type=color]{width:40px;height:36px;padding:2px;border:1px solid var(--line
 <aside>
  <div class="pane" id="pClip" role="tabpanel" aria-labelledby="tClip" hidden>
   <p class="note" id="lInfo">Clip Studio(.clip) 파일을 열면 레이어 구조를 그대로 불러옵니다. 레이어를 고른 뒤 이미지를 추가하면 그 바로 위에 들어갑니다.</p>
-  <div class="row"><button class="btn" id="lOpen">.clip 열기</button><button class="btn pri" id="lAdd" disabled>이미지 추가</button></div>
+  <div class="row"><button class="btn" id="lOpen">.clip 열기</button><button class="btn pri" id="lAdd" disabled>이미지 추가</button><button class="btn pri" id="lAddT" disabled>글자 추가</button></div>
   <div class="sec"><b>레이어</b><ul class="ltree" id="lTree"><li style="--d:0"><span class="note" style="padding:8px">아직 불러온 파일이 없습니다.</span></li></ul></div>
   <div id="lProps" class="off">
     <div class="sec"><b id="lName">선택한 레이어</b>
@@ -176,7 +176,7 @@ input[type=color]{width:40px;height:36px;padding:2px;border:1px solid var(--line
       <div class="row"><button class="btn" id="lUp">위로</button><button class="btn" id="lDown">아래로</button><button class="btn" id="lDup">복제</button><button class="btn danger" id="lDel">삭제</button></div>
       <div id="lText" class="sec" hidden>
         <b>글자 수정</b>
-        <p class="note">글자를 고치면 원래 그림 대신 앱이 글자를 새로 그립니다. 캔버스에서 끌면 위치가, 오른쪽 아래 모서리를 끌면 크기가 바뀝니다.</p>
+        <p class="note" id="lTextNote">글자를 고치면 원래 그림 대신 앱이 글자를 새로 그립니다. 캔버스에서 끌면 위치가, 오른쪽 아래 모서리를 끌면 크기가 바뀝니다.</p>
         <div id="lBlocks" class="sec"></div>
         <select id="lFont" aria-label="글꼴"></select>
         <p class="note" id="lFontNote"></p>
@@ -189,7 +189,7 @@ input[type=color]{width:40px;height:36px;padding:2px;border:1px solid var(--line
     </div>
   </div>
   <button class="btn full" id="lSend" disabled>합성한 이미지를 글씨 쓰기 탭으로 보내기</button>
-  <p class="note">레이어 순서는 목록 왼쪽의 점 손잡이를 끌어 바꿉니다(폴더 안팎으로도 옮길 수 있어요). 추가한 이미지는 끌어서 옮기고, 오른쪽 아래 모서리로 크기를 바꿉니다(Shift를 누르면 비율 해제). 이미지는 붙여넣기(<kbd>Ctrl</kbd>+<kbd>V</kbd>)나 끌어다 놓기로도 추가됩니다. 결과는 PNG로 저장되고, .clip 파일로 다시 저장되지는 않아요.</p>
+  <p class="note">「글자 추가」를 누르거나 캔버스의 빈 곳을 더블클릭하면 새 글자 레이어가 생깁니다. 레이어 순서는 목록 왼쪽의 점 손잡이를 끌어 바꿉니다(폴더 안팎으로도 옮길 수 있어요). 추가한 이미지는 끌어서 옮기고, 오른쪽 아래 모서리로 크기를 바꿉니다(Shift를 누르면 비율 해제). 이미지는 붙여넣기(<kbd>Ctrl</kbd>+<kbd>V</kbd>)나 끌어다 놓기로도 추가됩니다. 결과는 PNG로 저장되고, .clip 파일로 다시 저장되지는 않아요.</p>
   <input type="file" id="lFile" accept=".clip" hidden><input type="file" id="lImg" accept="image/*" multiple hidden>
  </div>
  <div class="pane" id="pCard" role="tabpanel" aria-labelledby="tCard" hidden>
@@ -837,6 +837,7 @@ function buf(i){let c=pool[i];if(!c)c=pool[i]=document.createElement('canvas');i
   const g=c.getContext('2d');g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';g.clearRect(0,0,c.width,c.height);return c}
 function paint(g,n,d){
   if(n.folder){g.drawImage(group(n.children,d+1),0,0);return}
+  if(n.from==='add'&&n.tl){drawTL(g,n);return}
   if(n.from==='add'){g.drawImage(n.bmp,n.x,n.y,n.w,n.h);return}
   if(n.fill){g.fillStyle=n.fill;g.fillRect(0,0,LC.W,LC.H)}
   if(n.tl&&n.tl.edited){drawTL(g,n);return}
@@ -881,15 +882,15 @@ function lUI(){
   const rows=(list,d)=>{for(let i=list.length-1;i>=0;i--){const n=list[i];
     h+=`<li data-id="${n.id}" class="${n.id===lsel?'on':''} ${n.from==='add'?'add':''}" style="--d:${d}"><span class="grip" data-act="grip" title="끌어서 순서 바꾸기">${GRIP}</span><button class="eye" data-act="eye" aria-pressed="${n.vis}" aria-label="${esc(n.name)} 보이기">${EYE}</button>`+
       (n.folder?`<button class="tw" data-act="tw" aria-expanded="${n.open}" aria-label="폴더 펼치기">${n.open?'▾':'▸'}</button>`:'')+
-      `<button class="nm" data-act="sel">${n.clip?'<span class="ck">↳</span>':''}${esc(n.name)}${n.folder?'<span class="tag">폴더</span>':''}${n.tl?`<span class="tag">${n.tl.edited?'수정됨':'텍스트'}</span>`:''}${n.op<1?`<span class="tag">${Math.round(n.op*100)}%</span>`:''}</button></li>`;
+      `<button class="nm" data-act="sel">${n.clip?'<span class="ck">↳</span>':''}${esc(n.name)}${n.folder?'<span class="tag">폴더</span>':''}${n.tl?`<span class="tag">${n.tl.edited&&n.from!=='add'?'수정됨':'텍스트'}</span>`:''}${n.op<1?`<span class="tag">${Math.round(n.op*100)}%</span>`:''}</button></li>`;
     if(n.folder&&n.open)rows(n.children,d+1)}};
   rows(LC.root.children,0);$('lTree').innerHTML=h;
   const n=find(lsel),add=n&&n.from==='add';
   $('lProps').classList.toggle('off',!n);$('lName').textContent=n?n.name:'선택한 레이어';
   if(n){$('lOp').value=Math.round(n.op*100);$('lOpN').textContent=Math.round(n.op*100)+'%';$('lBlend').value=BOP[n.blend]?n.blend:0;$('lClip').checked=n.clip}
-  ['lDup','lDel'].forEach(k=>$(k).disabled=!add);$('lFitRow').hidden=!add;
+  ['lDup','lDel'].forEach(k=>$(k).disabled=!add);$('lFitRow').hidden=!add||!!n.tl;$('lRevert').hidden=!!(n&&n.from==='add');$('lTextNote').hidden=!!(n&&n.from==='add');
   tlPanel(n);
-  $('lAdd').disabled=false;$('lSend').disabled=false;
+  $('lAdd').disabled=false;$('lAddT').disabled=false;$('lSend').disabled=false;
 }
 $('lTree').addEventListener('click',e=>{
   const b=e.target.closest('button'),li=e.target.closest('li');if(!b||!li||!li.dataset.id)return;const n=find(li.dataset.id);if(!n)return;
@@ -934,10 +935,30 @@ function tDrop(){
 $('lTree').addEventListener('pointerup',tDrop);$('lTree').addEventListener('pointercancel',()=>{tDrag=null;clearMarks()});
 $('lUp').onclick=()=>lMove(1);$('lDown').onclick=()=>lMove(-1);
 $('lDel').onclick=()=>{const w=where(lsel);if(!w||w.list[w.i].from!=='add')return;w.list.splice(w.i,1);lsel=null;lCommit();lUI();lRender()};
-$('lDup').onclick=()=>{const w=where(lsel);if(!w)return;const n=w.list[w.i];if(n.from!=='add')return;const k={...n,id:'a'+aid++,name:n.name+' 복사',x:n.x+20,y:n.y+20};w.list.splice(w.i+1,0,k);lsel=k.id;lCommit();lUI();lRender()};
+$('lDup').onclick=()=>{const w=where(lsel);if(!w)return;const n=w.list[w.i];if(n.from!=='add')return;const k={...n,id:'a'+aid++,name:n.name+' 복사',x:n.x+20,y:n.y+20};if(n.tl){k.tl={...n.tl,blocks:n.tl.blocks.map(b=>({...b}))};k.tx=(n.tx||0)+20;k.ty=(n.ty||0)+20}w.list.splice(w.i+1,0,k);lsel=k.id;lCommit();lUI();lRender()};
 function fitTo(n,m){const r=n.bmp.width/n.bmp.height;if(m==='w'){n.w=LC.W;n.h=n.w/r}else if(m==='h'){n.h=LC.H;n.w=n.h*r}n.x=(LC.W-n.w)/2;n.y=(LC.H-n.h)/2}
 ['W','H'].forEach(k=>$('lFit'+k).onclick=()=>{const n=find(lsel);if(n&&n.from==='add'){fitTo(n,k.toLowerCase());lCommit();lRender()}});
 $('lCenter').onclick=()=>{const n=find(lsel);if(n&&n.from==='add'){n.x=(LC.W-n.w)/2;n.y=(LC.H-n.h)/2;lCommit();lRender()}};
+function insertNode(n){
+  const sel=find(lsel);
+  if(sel&&sel.folder&&sel.open)sel.children.push(n);
+  else{const w=sel&&where(sel.id);if(w)w.list.splice(w.i+1,0,n);else LC.root.children.push(n)}
+  lsel=n.id;lCommit();lUI();lRender();
+}
+let tStyle={font:'Noto Sans KR',color:'#333333',bold:true,align:'center',sw:0,sc:'#ffffff'};
+try{Object.assign(tStyle,JSON.parse(localStorage.getItem('txtimg-ltext')||'{}'))}catch(e){}
+function addText(x,y,text){
+  if(!LC)return flash('먼저 .clip 파일을 열어 주세요');
+  x=x??LC.W/2;y=y??LC.H/2;text=text||'글자를 입력하세요';
+  const size=Math.max(12,Math.round(Math.min(LC.W,LC.H)*.05));
+  const n={id:'a'+aid++,name:text.split('\n')[0].slice(0,20),from:'add',vis:true,op:1,blend:0,clip:false,folder:false,tx:0,ty:0,
+    tl:{blocks:[{text,orig:text,bbox:[x,y,x,y],color:tStyle.color,size,fonts:[],weight:0,label:''}],edited:true,font:tStyle.font,align:tStyle.align,bold:tStyle.bold,sw:tStyle.sw,sc:tStyle.sc}};
+  insertNode(n);
+  const t=$('lBlocks').querySelector('textarea');if(t){t.focus();t.select()}
+  flash('글자를 넣었어요. 내용을 고치고 끌어서 옮기세요');
+}
+function keepTStyle(n){if(!n||n.from!=='add'||!n.tl)return;const tl=n.tl;tStyle={font:tl.font,color:tl.blocks[0].color,bold:tl.bold,align:tl.align,sw:tl.sw,sc:tl.sc};try{localStorage.setItem('txtimg-ltext',JSON.stringify(tStyle))}catch(e){}}
+$('lAddT').onclick=()=>addText();
 function addImages(files){
   if(!LC)return flash('먼저 .clip 파일을 열어 주세요');
   files.filter(f=>f&&f.type.startsWith('image/')).forEach(f=>{
@@ -946,10 +967,7 @@ function addImages(files){
       const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);URL.revokeObjectURL(u);
       const s=Math.min(1,LC.W*.7/c.width,LC.H*.7/c.height),n={id:'a'+aid++,name:(f.name&&f.name!=='image.png'?f.name.replace(/\.[^.]+$/,''):'붙여넣은 이미지'),from:'add',vis:true,op:1,blend:0,clip:false,folder:false,bmp:c,w:c.width*s,h:c.height*s};
       n.x=(LC.W-n.w)/2;n.y=(LC.H-n.h)/2;
-      const sel=find(lsel);
-      if(sel&&sel.folder&&sel.open)sel.children.push(n);
-      else{const w=sel&&where(sel.id);if(w)w.list.splice(w.i+1,0,n);else LC.root.children.push(n)}
-      lsel=n.id;lCommit();lUI();lRender();flash('이미지를 넣었어요. 끌어서 옮기고 모서리로 크기를 바꾸세요');
+      insertNode(n);flash('이미지를 넣었어요. 끌어서 옮기고 모서리로 크기를 바꾸세요');
     };
     im.onerror=()=>flash('이미지를 읽지 못했어요');im.src=u;
   });
@@ -975,7 +993,7 @@ $('lImg').onchange=e=>{addImages([...e.target.files]);e.target.value=''};
 $('lSend').onclick=()=>{if(!LC)return;lComposite().toBlob(b=>{if(!b)return;setMode('text');loadFile(new File([b],'composite.png',{type:'image/png'}))},'image/png')};
 function lpt(e){const r=lcv.getBoundingClientRect();return{x:(e.clientX-r.left)*lcv.width/r.width,y:(e.clientY-r.top)*lcv.height/r.height}}
 function lHit(p){let hit=null;walkT(LC.root.children,n=>{if(!shown(n))return;
-  if(n.from==='add'&&p.x>=n.x&&p.x<=n.x+n.w&&p.y>=n.y&&p.y<=n.y+n.h)hit=n;
+  if(n.from==='add'&&!n.tl&&p.x>=n.x&&p.x<=n.x+n.w&&p.y>=n.y&&p.y<=n.y+n.h)hit=n;
   else if(n.tl){const R=tlRect(n);if(p.x>=R[0]-6&&p.x<=R[2]+6&&p.y>=R[1]-6&&p.y<=R[3]+6)hit=n}});return hit}
 function onCorner(p){const n=find(lsel);if(n&&n.tl){const R=tlRect(n),r=lcv.width/lcv.getBoundingClientRect().width,hs=16*r;return Math.abs(p.x-(R[2]+4*r))<hs&&Math.abs(p.y-(R[3]+4*r))<hs}if(!n||n.from!=='add')return false;const hs=16*(lcv.width/lcv.getBoundingClientRect().width);return Math.abs(p.x-(n.x+n.w))<hs&&Math.abs(p.y-(n.y+n.h))<hs}
 lcv.addEventListener('pointerdown',e=>{
@@ -1050,18 +1068,19 @@ function tlPanel(n){
   }
   tl.blocks.forEach(b=>{if(!b.size)fitBlock(n,b)});
   $('lBlocks').querySelectorAll('input').forEach(x=>{const b=tl.blocks[+x.dataset.i];if(document.activeElement===x)return;if(x.dataset.k==='size'||x.dataset.k==='sizeR')x.value=b.size;else x.value=b.color});
-  $('lFont').value=tl.font;$('lBold').checked=tl.bold;$('lSw').value=tl.sw;$('lSc').value=tl.sc;
+  $('lFont').options[0].hidden=n.from==='add';  $('lFont').value=tl.font;$('lBold').checked=tl.bold;$('lSw').value=tl.sw;$('lSc').value=tl.sc;
   $('lAlign').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===tl.align));
   fontNote(n);
 }
 const selTL=()=>{const n=find(lsel);return n&&n.tl?n:null};
 let tlT;const tlSoon=()=>{clearTimeout(tlT);tlT=setTimeout(()=>{lCommit();lUI()},600)};
-function tlChange(fn,now){const n=selTL();if(!n)return;ensureEdit(n);fn(n);lRender();if(now){lCommit();lUI()}else{tlPanel(n);tlSoon()}}
+function tlChange(fn,now){const n=selTL();if(!n)return;ensureEdit(n);fn(n);
+  if(n.from==='add'){const nm=(n.tl.blocks[0].text.split('\n')[0]||'').slice(0,20).trim()||'(빈 글자)';if(nm!==n.name){n.name=nm;const li=$('lTree').querySelector(`li[data-id="${n.id}"] .nm`);if(li&&li.firstChild&&li.firstChild.nodeType===3)li.firstChild.nodeValue=nm}}keepTStyle(n);lRender();if(now){lCommit();lUI()}else{tlPanel(n);tlSoon()}}
 $('lBlocks').addEventListener('input',e=>{const i=+e.target.dataset.i,k=e.target.dataset.k;
   if(k==='sizeR'||k==='size'){const v=+e.target.value;if(v>=4)tlChange(n=>{n.tl.blocks[i].size=v});return}
   if(e.target.tagName==='TEXTAREA')tlChange(n=>{n.tl.blocks[i].text=e.target.value});else if(e.target.dataset.k==='color')tlChange(n=>{n.tl.blocks[i].color=e.target.value})});
 $('lBlocks').addEventListener('change',e=>{const i=+e.target.dataset.i,k=e.target.dataset.k;if(k==='size'||k==='sizeR'){const v=Math.max(4,+e.target.value||4);tlChange(n=>{n.tl.blocks[i].size=v},1)}});
-$('lFont').onchange=e=>{const v=e.target.value,n=selTL();if(!n)return;n.tl.font=v;if(!n.tl.edited){n.tl.blocks.forEach(b=>fitBlock(n,b));ensureEdit(n)}lRender();lCommit();lUI();if(v!=='orig')document.fonts.load(`400 40px "${v}"`).then(lRender).catch(()=>{})};
+$('lFont').onchange=e=>{const v=e.target.value,n=selTL();if(!n)return;n.tl.font=v;if(!n.tl.edited){n.tl.blocks.forEach(b=>fitBlock(n,b));ensureEdit(n)}keepTStyle(n);lRender();lCommit();lUI();if(v!=='orig')document.fonts.load(`400 40px "${v}"`).then(lRender).catch(()=>{})};
 $('lAlign').addEventListener('click',e=>{const b=e.target.closest('button');if(b)tlChange(n=>{
   if(n.tl.align!==b.dataset.v){n.tl.blocks.forEach(k=>{const G=geom(n,k);lctx.save();lctx.font=tlFont(n,k,k.size);const w=Math.max(0,...G.lines.map(x=>lctx.measureText(x).width));lctx.restore();
     const left=n.tl.align==='left'?G.ax:n.tl.align==='right'?G.ax-w:G.ax-w/2,nx=b.dataset.v==='left'?left:b.dataset.v==='right'?left+w:left+w/2,[l,,r]=k.bbox,tx=n.tx||0,cur=(b.dataset.v==='left'?l:b.dataset.v==='right'?r:(l+r)/2)+tx;
@@ -1072,7 +1091,7 @@ $('lSw').addEventListener('input',e=>tlChange(n=>{n.tl.sw=+e.target.value}));
 $('lSc').addEventListener('input',e=>tlChange(n=>{n.tl.sc=e.target.value}));
 $('lRevert').onclick=()=>{const n=selTL();if(!n)return;n.tl.edited=false;n.tl.font='orig';n.tl.bold=/bold|heavy|black|굵/i.test(n.tl.blocks[0].fonts.join(' '));n.tl.sw=0;n.tl.align='center';n.tx=n.ty=0;
   n.tl.blocks.forEach(b=>{b.text=b.orig;b.size=0});lTextFor=null;lCommit();lUI();lRender()};
-lcv.addEventListener('dblclick',e=>{if(!LC)return;const n=lHit(lpt(e));if(n&&n.tl){lsel=n.id;lUI();lRender();const t=$('lBlocks').querySelector('textarea');if(t){t.focus();t.select()}}});
+lcv.addEventListener('dblclick',e=>{if(!LC)return;const p=lpt(e),n=lHit(p);if(!n){addText(p.x,p.y);return}if(n&&n.tl){lsel=n.id;lUI();lRender();const t=$('lBlocks').querySelector('textarea');if(t){t.focus();t.select()}}});
 
 loadFonts();ui();
 }
