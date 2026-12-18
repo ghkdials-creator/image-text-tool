@@ -303,6 +303,11 @@ input[type=color]{width:40px;height:36px;padding:2px;border:1px solid var(--line
 .modal div{background:var(--bg);border-radius:14px;padding:16px;max-width:min(900px,100%);max-height:90vh;display:grid;gap:10px;overflow:auto}
 .modal img{max-width:100%;max-height:70vh;justify-self:center}
 </style>
+<style>
+.dropov{position:fixed;inset:10px;z-index:20;border:3px dashed var(--acc);border-radius:18px;background:rgba(255,77,46,.08);display:none;place-items:center;pointer-events:none}
+.dropov.on{display:grid}.dropov div{background:var(--acc);color:#fff;font-weight:600;padding:12px 20px;border-radius:99px;font-size:17px}
+</style>
+<div class="dropov" id="dropov" aria-hidden="true"><div>여기에 놓으면 이미지가 들어가요</div></div>
 <div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="이미지 저장">
   <div><b>완성된 이미지</b><p class="note">이미지를 길게 누르거나 오른쪽 클릭해 “이미지 저장”을 선택하세요.</p><img id="out" alt="완성된 이미지"><button class="btn" id="mclose">닫기</button></div>
 </div>
@@ -652,17 +657,34 @@ $('open').onclick=$('open2').onclick=()=>$('file').click();
 $('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
 
 const st=$('stage');
-st.addEventListener('dragover',e=>{e.preventDefault();st.classList.add('drag')});
-st.addEventListener('dragleave',()=>st.classList.remove('drag'));
-st.addEventListener('drop',e=>{e.preventDefault();st.classList.remove('drag');const fs=[...e.dataTransfer.files],f=fs[0];if(!f)return;
+function routeFiles(fs){
+  const f=fs[0];if(!f)return;
   if(/\.clip$/i.test(f.name)){if(mode!=='clip')setMode('clip');loadClip(f);return}
-  if(mode==='clip'){addImages(fs);return}
-  if(mode==='card')setMode('text');loadFile(f)});
+  const imgs=fs.filter(x=>x.type.startsWith('image/'));if(!imgs.length)return flash('이미지나 .clip 파일만 넣을 수 있어요');
+  if(mode==='clip'){if(!LC)makeCanvas(false);addImages(imgs);return}
+  if(mode==='card')setMode('text');loadFile(imgs[0]);
+}
+function urlToFile(url){return new Promise((ok,no)=>{const im=new Image();im.crossOrigin='anonymous';
+  im.onload=()=>{try{const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);c.toBlob(b=>b?ok(new File([b],'dropped.png',{type:'image/png'})):no(),'image/png')}catch(e){no(e)}};
+  im.onerror=no;im.src=url})}
+let dragDepth=0;
+const hasDrop=e=>{const t=[...(e.dataTransfer&&e.dataTransfer.types||[])];return t.includes('Files')||t.includes('text/uri-list')};
+document.addEventListener('dragenter',e=>{if(!hasDrop(e))return;e.preventDefault();dragDepth++;$('dropov').classList.add('on')});
+document.addEventListener('dragover',e=>{if(!hasDrop(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';$('dropov').classList.add('on')});
+document.addEventListener('dragleave',e=>{if(!hasDrop(e))return;dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)$('dropov').classList.remove('on')});
+document.addEventListener('drop',e=>{
+  if(!hasDrop(e))return;e.preventDefault();dragDepth=0;$('dropov').classList.remove('on');
+  const dt=e.dataTransfer,fs=[...dt.files];if(fs.length)return routeFiles(fs);
+  const html=dt.getData('text/html')||'',m=html.match(/<img[^>]+src=["']([^"']+)["']/i);
+  const url=(m&&m[1])||(dt.getData('text/uri-list')||'').split(/\r?\n/).find(l=>l&&!l.startsWith('#'));
+  if(!url)return;
+  urlToFile(url).then(f=>routeFiles([f])).catch(()=>flash('웹페이지의 이미지는 바로 넣을 수 없어요. 저장한 파일을 끌어다 놓거나, 이미지를 복사해 붙여넣어 주세요'));
+});
 
 const typing=()=>/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
 document.addEventListener('paste',e=>{
   const items=[...(e.clipboardData?.items||[])],im=items.find(i=>i.type.startsWith('image/'));
-  if(im&&mode==='clip'){e.preventDefault();if(LC)addImages([im.getAsFile()]);else flash('먼저 .clip 파일을 열어 주세요');return}
+  if(im&&mode==='clip'){e.preventDefault();if(!LC)makeCanvas(false);addImages([im.getAsFile()]);return}
   if(im){e.preventDefault();if(mode==='card')setMode('text');loadFile(im.getAsFile());return}
   if(typing()||!img||mode!=='text')return;
   const t=e.clipboardData.getData('text');if(t){e.preventDefault();addLayer(cv.width/2,cv.height/2,t.trim());$('txt').blur();ui()}
@@ -1129,7 +1151,8 @@ $('nSws').addEventListener('click',e=>{const i=e.target.dataset.i;if(i!=null){NS
 $('nBg').addEventListener('input',e=>{NS.bg=e.target.value;nUI()});
 const openNew=()=>{$('lNew').hidden=false;nUI();$('lNew').scrollIntoView({block:'nearest'})};
 $('lNewBtn').onclick=$('lNew2').onclick=openNew;$('nCancel').onclick=()=>{$('lNew').hidden=true};
-$('nMake').onclick=()=>{
+$('nMake').onclick=()=>makeCanvas(true);
+function makeCanvas(pick){
   const[W,H]=NS.size.split('x').map(Number);
   const bg={id:'bg'+aid++,name:'배경',from:'bg',vis:true,op:1,blend:0,clip:false,folder:false,fill:NS.bg,tex:NS.tex,str:60};
   LC={W,H,root:{folder:true,children:[bg]},preview:null,count:0};lsel=null;lHist=[];lHi=-1;pendLay=null;lTextFor=null;lCommit();
@@ -1139,8 +1162,8 @@ $('nMake').onclick=()=>{
   else if(NS.lay==='stack'){const ih=Math.round((H-2*P-G)*.62),ty=P+ih+G;pendLay=[P,P,W-2*P,ih];addText(W/2,ty+(H-P-ty)/2,'여기에 글을 쓰세요',{align:'center',wrap:W-2*P,color:ink})}
   $('lNew').hidden=true;$('lInfo').textContent=`새 캔버스 · ${W} × ${H}px. 이미지는 「이미지 추가」나 붙여넣기(Ctrl+V)로 넣고, 글은 「글자 추가」나 빈 곳 더블클릭으로 넣으세요.`;
   lUI();lRender();setTimeout(applyZoom,0);
-  if(pendLay){$('lImg').click();flash('넣을 이미지를 골라 주세요. 붙여넣기(Ctrl+V)도 돼요')}
-};
+  if(pendLay&&pick){$('lImg').click();flash('넣을 이미지를 골라 주세요. 끌어다 놓거나 붙여넣어도(Ctrl+V) 돼요')}
+}
 function bgUI(n){$('bBg').value=n.fill;$('bStr').value=n.str||60;$('bTex').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===(n.tex||'none')))}
 const selBg=()=>{const n=find(lsel);return n&&n.from==='bg'?n:null};
 $('bSws').addEventListener('click',e=>{const i=e.target.dataset.i,n=selBg();if(i!=null&&n){n.fill=BGS[+i][0];bgUI(n);lRender();lCommit()}});
